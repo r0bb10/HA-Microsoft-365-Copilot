@@ -1,0 +1,85 @@
+{
+  "config": {
+    "step": {
+      "reauth_confirm": {
+        "title": "Reconnect Microsoft 365 Copilot",
+        "description": "Continue to get a new Microsoft device code."
+      },
+      "reconfigure": {
+        "title": "Microsoft 365 Copilot settings",
+        "description": "Verified models: {verified_count}. Checking models sends up to one Copilot message per eligible route. It uses your saved model-check settings and does not save other changes made on this form.",
+        "data": {
+          "probe_other_models": "Also probe metered models (may use Copilot credits or priority allowance)",
+          "check_models": "Check models now (uses Copilot quota)",
+          "reconnect": "Reconnect with a Microsoft device code"
+        }
+      }
+    },
+    "progress": {
+      "checking_sign_in": "Microsoft sign-in completed. Validating the account token without sending a chat message.",
+      "checking_models": "Testing model access now. Each test sends a short Copilot message."
+    },
+    "error": {
+      "check_already_running": "A model check is already running for this account.",
+      "check_sign_in_required": "Model check stopped. Reconnect your Microsoft account and try again.",
+      "check_daily_quota": "Model check stopped because Microsoft reported that your daily chat limit was reached.",
+      "check_throttled": "Model check stopped because Microsoft is limiting requests. Try again later.",
+      "check_interrupted": "Model check stopped because the integration reloaded.",
+      "check_failed": "Model check stopped because the catalog or Microsoft Copilot was unavailable.",
+      "metered_model_selected": "Switch any agents using a metered model to a model without metered usage first."
+    },
+    "abort": {
+      "already_configured": "This Microsoft account is already connected.",
+      "wrong_account": "Use the same Microsoft account when reconnecting.",
+      "copilot_token_unavailable": "Microsoft approved sign-in, but did not issue a usable Copilot chat token.",
+      "copilot_access_required": "Microsoft sign-in did not return usable account credentials.",
+      "model_catalog_unavailable": "No starting model could be loaded from the Copilot model catalog.",
+      "reauth_successful": "Microsoft 365 Copilot was reconnected.",
+      "entry_not_loaded": "The integration is not running.",
+      "reconfigure_successful": "Microsoft 365 Copilot settings were updated."
+    }
+  },
+  "config_subentries": {
+    "conversation": {
+      "entry_type": "conversation agent",
+      "initiate_flow": {
+        "user": "Add conversation agent",
+        "reconfigure": "Reconfigure conversation agent"
+      },
+      "step": {
+        "user": {
+          "title": "Add Microsoft 365 Copilot conversation agent",
+          "data": {
+            "name": "Name",
+            "model": "Model",
+            "device_control": "Allow Copilot to use Assist device control tools",
+            "admin_tools": "Allow Copilot to use Home Assistant administrator tools"
+          },
+          "data_description": {
+            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites."
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure Microsoft 365 Copilot conversation agent",
+          "data": {
+            "name": "Name",
+            "model": "Model",
+            "device_control": "Allow Copilot to use Assist device control tools",
+            "admin_tools": "Allow Copilot to use Home Assistant administrator tools"
+          },
+          "data_description": {
+            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites."
+          }
+        }
+      },
+      "error": {
+        "name_required": "Enter a name for this agent.",
+        "model_unavailable": "This model is no longer available."
+      },
+      "abort": {
+        "entry_not_loaded": "The integration is not running.",
+        "model_catalog_unavailable": "No models are available in the catalog."
+      }
+    }
+  }
+}

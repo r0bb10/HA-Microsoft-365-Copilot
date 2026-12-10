@@ -1,0 +1,12 @@
+"""Microsoft 365 Copilot constants."""
+
+DOMAIN = "microsoft_365_copilot"
+AGENT_SUBENTRY = "conversation"
+CONF_MODEL = "model"
+CONF_OAUTH = "oauth"
+CONF_DEVICE_AUTH = "device_auth"
+CONF_DEVICE_CONTROL = "device_control"
+CONF_ADMIN_TOOLS = "admin_tools"
+CONF_AUTH_REVISION = "auth_revision"
+CONF_MODEL_CACHE_ID = "model_cache_id"
+CONF_PROBE_OTHER = "probe_other_models"

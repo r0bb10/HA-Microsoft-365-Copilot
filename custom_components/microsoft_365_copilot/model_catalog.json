@@ -1,0 +1,29 @@
+{
+  "default": "quick",
+  "models": [
+    {"id": "m365-copilot", "label": "Microsoft 365 Copilot (Auto)", "tone": "magic"},
+    {"id": "quick", "label": "GPT-5.5 (Quick)", "tone": "Gpt_5_5_Chat"},
+    {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "tone": "Gpt_62_Sol_Reasoning"},
+    {"id": "gpt-6.1-sol", "label": "GPT-6.1 Sol", "tone": "Gpt_61_Sol_Reasoning"},
+    {"id": "gpt-6-sol", "label": "GPT-6 Sol", "tone": "Gpt_6_Sol_Reasoning"},
+    {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "tone": "Gpt_62_Astra_Reasoning", "metered": true},
+    {"id": "gpt-6-astra", "label": "GPT-6 Astra", "tone": "Gpt_6_Astra_Reasoning", "paid": true, "metered": true},
+    {"id": "gpt-6-think-deeper", "label": "GPT-6 (Think Deeper)", "tone": "Gpt_6_Reasoning", "paid": true},
+    {"id": "gpt-5.6-think-deeper", "label": "GPT-5.6 (Think Deeper)", "tone": "Gpt_5_6_Reasoning"},
+    {"id": "gpt-5.5-think-deeper", "label": "GPT-5.5 (Think Deeper)", "tone": "Gpt_5_5_Reasoning"},
+    {"id": "gpt-5.6-quick", "label": "GPT-5.6 (Quick)", "tone": "Gpt_5_6_Chat"},
+    {"id": "claude-opus", "label": "Claude Opus 5.5", "tone": "Claude_Opus", "paid": true, "metered": true},
+    {"id": "claude-opus-4.8", "label": "Claude Opus 4.8", "tone": "Claude_Opus"},
+    {"id": "claude-sonnet-5.5", "label": "Claude Sonnet 5.5", "tone": "Claude_Sonnet", "paid": true, "metered": true},
+    {"id": "claude-sonnet-5", "label": "Claude Sonnet 5", "tone": "Claude_Sonnet_5", "paid": true},
+    {"id": "claude-sonnet", "label": "Claude Sonnet 4.6", "tone": "Claude_Sonnet"},
+    {"id": "claude-sonnet-think-deeper", "label": "Claude Sonnet (Think Deeper)", "tone": "Claude_Sonnet_Reasoning"},
+    {"id": "claude-fable", "label": "Claude Fable 5.1", "tone": "Claude_Fable", "metered": true},
+    {"id": "gpt-5.4-think-deeper", "label": "GPT-5.4 (Think Deeper)", "tone": "Gpt_5_4_Reasoning"},
+    {"id": "gpt-5.4-quick", "label": "GPT-5.4 (Quick)", "tone": "Gpt_5_4_Chat"},
+    {"id": "gpt-5.3-quick", "label": "GPT-5.3 (Quick)", "tone": "Gpt_5_3_Chat"},
+    {"id": "gpt-5.3-think-deeper", "label": "GPT-5.3 (Think Deeper)", "tone": "Gpt_5_3_Reasoning"},
+    {"id": "gpt-5.2-quick", "label": "GPT-5.2 (Quick)", "tone": "Gpt_5_2_Chat"},
+    {"id": "gpt-5.2-think-deeper", "label": "GPT-5.2 (Think Deeper)", "tone": "Gpt_5_2_Reasoning"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "domain": "microsoft_365_copilot",
+  "name": "Microsoft 365 Copilot",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["application_credentials", "conversation"],
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "version": "0.1.0"
+}
