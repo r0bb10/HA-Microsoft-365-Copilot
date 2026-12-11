@@ -7,11 +7,16 @@
       },
       "reconfigure": {
         "title": "Microsoft 365 Copilot settings",
-        "description": "Verified models: {verified_count}. Checking models sends up to one Copilot message per eligible route. It uses your saved model-check settings and does not save other changes made on this form.",
+        "description": "These settings apply to all agents using this Microsoft account. Models verified for chat: {verified_count}. Model checks run only when you request them.",
         "data": {
-          "probe_other_models": "Also probe metered models (may use Copilot credits or priority allowance)",
-          "check_models": "Check models now (uses Copilot quota)",
-          "reconnect": "Reconnect with a Microsoft device code"
+          "probe_other_models": "Include metered models in model checks",
+          "check_models": "Check which models can answer chat",
+          "reconnect": "Reconnect Microsoft account"
+        },
+        "data_description": {
+          "probe_other_models": "Save this setting before running a check. Testing these models may use Copilot credits or priority allowance.",
+          "check_models": "Sends up to one Copilot message per eligible model using your saved settings. This uses quota, does not test Home Assistant tools, and does not save other changes on this form.",
+          "reconnect": "Sign in to the same Microsoft account with a new device code. This keeps your agents and verified models and sends no Copilot chat messages."
         }
       }
     },
@@ -69,10 +74,11 @@
         },
         "reconfigure": {
           "title": "Reconfigure Microsoft 365 Copilot conversation agent",
+          "description": "Choose the model, instructions, and Home Assistant permissions for this agent. Other agents using the same Microsoft account keep their own settings.",
           "data": {
             "name": "Name",
             "model": "Model",
-            "device_control": "Allow Copilot to use Assist device control tools",
+            "device_control": "Allow Assist device control",
             "admin_tools": "Allow Copilot to use Home Assistant administrator tools",
             "web_search": "Allow Copilot to search the web",
             "code_interpreter": "Allow Copilot to use code interpreter",
@@ -81,12 +87,15 @@
             "check_tool": "Check the selected model's tool support now (uses one Copilot turn)"
           },
           "data_description": {
-            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites.",
+            "name": "The name used to identify this agent in Home Assistant.",
+            "model": "Choose the Copilot model this agent uses. Quick is available by default. A verified model has answered a chat check; tool support is checked separately.",
+            "device_control": "Lets Copilot read and control devices you’ve exposed to Assist. Tool results may be sent to Microsoft.",
+            "admin_tools": "Lets Copilot access all entities and work with Home Assistant configuration. Tool results may be sent to Microsoft. Only signed-in Home Assistant administrators can use this agent; it won’t work on voice satellites.",
             "web_search": "Lets Copilot use Bing to look up current information. Works with or without Home Assistant tools. Off by default.",
             "code_interpreter": "Lets Copilot run code on Microsoft’s servers for calculations and data analysis. It doesn’t run code on Home Assistant. Off by default.",
-            "instructions": "Optional guidance about how to respond. Sent to Microsoft Copilot. Does not grant or restrict tool permissions.",
-            "streaming": "Show or speak partial replies as they arrive. Applies only when both Home Assistant tool options are off.",
-            "check_tool": "Asks Copilot for a read-only tool call using a fictional device. It does not access your devices or save changes to this form."
+            "instructions": "Optional guidance for this agent, such as “Keep replies short” or “Ask which room if it’s unclear.” Instructions are sent to Microsoft Copilot. Use the tool settings to control access.",
+            "streaming": "Show parts of a reply as they arrive. Voice can start early if your text-to-speech engine supports streaming. This is experimental and works only when both tool options are off.",
+            "check_tool": "Uses one Copilot turn on the model selected above to check whether it can request data from a fictional device. It does not access your devices, test control actions, or save edits on this form."
           }
         }
       },
