@@ -1,5 +1,6 @@
 """Exercise the Copilot adapter with real Assist tools and no Microsoft requests."""
 
+import asyncio
 import json
 import socket
 import unittest
@@ -71,7 +72,9 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             routes=routes,
             selectable=routes,
             client=SimpleNamespace(complete=self.complete),
+            record_error=lambda category: self.errors.append(category),
         )
+        self.errors = []
         self.entry = SimpleNamespace(runtime_data=self.catalog, subentries={})
 
     def agent(self, **settings):
@@ -125,6 +128,10 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         )
         self.complete.assert_awaited_once()
         self.assertEqual(
+            self.complete.await_args.kwargs,
+            {"web_search": False, "code_interpreter": False},
+        )
+        self.assertEqual(
             self.hass.states.get("input_boolean.audit_toggle").state,
             "on",
             (result.response.speech, self.complete.await_args.args[1]),
@@ -133,10 +140,14 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_revoked_script_cannot_run_and_is_removed_from_existing_chat(self):
         tool = "script__audit_script"
-        agent = self.agent(device_control=True)
+        agent = self.agent(device_control=True, web_search=True)
         async_expose_entity(self.hass, "conversation", "script.audit_script", True)
 
-        async def revoke_and_request(model, prompt, thread, first):
+        async def revoke_and_request(
+            model, prompt, thread, first, *, web_search, code_interpreter
+        ):
+            self.assertTrue(web_search)
+            self.assertFalse(code_interpreter)
             self.assertIn(tool, prompt)
             async_expose_entity(self.hass, "conversation", "script.audit_script", False)
             return tool_reply(tool, {})
@@ -179,6 +190,79 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             result = await self.turn(agent, "Read again.", user_id=user_id)
             self.assertIs(result.response.response_type, IntentResponseType.ERROR)
         self.assertEqual(self.complete.await_count, 2)
+
+    async def test_instructions_go_to_copilot_and_editing_starts_a_new_thread(self):
+        agent = self.agent(instructions="Keep replies short.")
+        self.complete.return_value = "Here you go."
+        await self.turn(agent, "Hello")
+        await self.turn(agent, "And then?")
+        agent.config = {**agent.config, "instructions": "Reply in French."}
+        await self.turn(agent, "Hello again")
+        first, follow_up, edited = [call.args for call in self.complete.await_args_list]
+        self.assertEqual(first[1], "Keep replies short.\n\nHello")
+        self.assertEqual(follow_up[1], "And then?")
+        self.assertEqual(edited[1], "Reply in French.\n\nHello again")
+        self.assertNotEqual(first[2], edited[2])
+
+    async def test_deadline_includes_tool_follow_up(self):
+        async_expose_entity(
+            self.hass, "conversation", "input_boolean.audit_toggle", True
+        )
+        calls = 0
+
+        async def respond(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return tool_reply("intent__HassTurnOn", {"name": "Audit Toggle"})
+            await asyncio.Future()
+
+        self.complete.side_effect = respond
+        with patch("microsoft_365_copilot.conversation.REQUEST_TIMEOUT", 0.1):
+            result = await self.turn(self.agent(device_control=True), "Turn it on")
+        self.assertEqual(calls, 2)
+        self.assertEqual(self.hass.states.get("input_boolean.audit_toggle").state, "on")
+        self.assertIs(result.response.response_type, IntentResponseType.ERROR)
+        self.assertIn("already happened", result.response.speech["plain"]["speech"])
+        self.assertEqual(self.errors, ["request_timeout"])
+
+    async def test_plain_chat_streams_snapshots_and_restores_the_final_text(self):
+        chunks = []
+        self.chat.delta_listener = lambda log, delta: chunks.append(delta)
+
+        async def answer(*args, **kwargs):
+            self.assertEqual(kwargs, {"web_search": False, "code_interpreter": True})
+            yield "The cat is awake. It looks", False
+            self.assertEqual(chunks[-1], {"content": "The cat is awake."})
+            yield "The cat is awake. It looks outside.", True
+
+        self.catalog.client.iter_answer = answer
+        result = await self.turn(
+            self.agent(streaming=True, code_interpreter=True), "Tell me a story"
+        )
+        self.assertEqual(chunks[-1], {"content": " It looks outside."})
+        self.assertEqual(
+            result.response.speech["plain"]["speech"],
+            "The cat is awake. It looks outside.",
+        )
+        self.complete.assert_not_awaited()
+        self.assertFalse(
+            self.agent(streaming=True, device_control=True).supports_streaming
+        )
+
+    async def test_stream_revision_does_not_append_mismatched_text(self):
+        chunks = []
+        self.chat.delta_listener = lambda log, delta: chunks.append(delta)
+
+        async def answer(*args, **kwargs):
+            yield "A draft.", False
+            yield "A revised reply.", True
+
+        self.catalog.client.iter_answer = answer
+        result = await self.turn(self.agent(streaming=True), "Tell me a story")
+        self.assertEqual(chunks[-1], {"content": "A draft."})
+        self.assertIs(result.response.response_type, IntentResponseType.ERROR)
+        self.assertEqual(self.errors, ["stream_revised"])
 
 
 if __name__ == "__main__":

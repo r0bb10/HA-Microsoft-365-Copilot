@@ -2,7 +2,8 @@
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -18,26 +19,19 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:148.0) "
     "Gecko/20100101 Firefox/148.0"
 )
-VARIANTS = ",".join(
-    (
-        "feature.EnableWebSearch",
-        "feature.EnableCodeInterpreter",
-        "feature.EnableSydneyClientCompliance",
-        "feature.EnableStreaming",
-    )
+BASE_VARIANTS = (
+    "feature.EnableSydneyClientCompliance",
+    "feature.EnableStreaming",
 )
-ALLOWED_MESSAGES = [
+BASE_MESSAGES = (
     "Chat",
     "Suggestion",
     "Progress",
     "EndOfRequest",
     "Disengaged",
-    "InternalSearchQuery",
-    "InternalSearchResult",
     "RenderCardRequest",
     "ReferencesListComplete",
-    "GeneratedCode",
-]
+)
 
 
 class ModelDenied(CopilotError):
@@ -56,8 +50,21 @@ def _frame(record: dict) -> str:
     return json.dumps(record, separators=(",", ":")) + SEPARATOR
 
 
-def _invocation(model: Model, text: str, thread: str, first: bool) -> str:
+def _invocation(
+    model: Model,
+    text: str,
+    thread: str,
+    first: bool,
+    *,
+    web_search: bool = False,
+    code_interpreter: bool = False,
+) -> str:
     now = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    allowed_messages = list(BASE_MESSAGES)
+    if web_search:
+        allowed_messages.extend(("InternalSearchQuery", "InternalSearchResult"))
+    if code_interpreter:
+        allowed_messages.append("GeneratedCode")
     argument = {
         "message": {
             "text": text,
@@ -73,7 +80,7 @@ def _invocation(model: Model, text: str, thread: str, first: bool) -> str:
         "streamingMode": "ConciseWithPadding",
         "isStartOfSession": first,
         "conversationId": thread,
-        "allowedMessageTypes": ALLOWED_MESSAGES,
+        "allowedMessageTypes": allowed_messages,
         "optionsSets": [],
         "clientInfo": {
             "clientPlatform": "mcmcopilot-web",
@@ -81,8 +88,9 @@ def _invocation(model: Model, text: str, thread: str, first: bool) -> str:
             "clientAppVersion": "1.0.0",
         },
         "traceId": str(uuid4()),
-        "plugins": [{"Id": "BingWebSearch", "Source": "BuiltIn"}],
     }
+    if web_search:
+        argument["plugins"] = [{"Id": "BingWebSearch", "Source": "BuiltIn"}]
     return _frame(
         {"type": 4, "target": "chat", "invocationId": "0", "arguments": [argument]}
     ) + _frame(
@@ -169,12 +177,50 @@ class CopilotClient:
         self.get_access_token = get_access_token
 
     async def complete(
-        self, model: Model, text: str, thread: str | None = None, first: bool = True
+        self,
+        model: Model,
+        text: str,
+        thread: str | None = None,
+        first: bool = True,
+        *,
+        web_search: bool = False,
+        code_interpreter: bool = False,
     ) -> str:
         """Run one Copilot turn and return its complete text."""
+        async with aclosing(
+            self.iter_answer(
+                model,
+                text,
+                thread,
+                first,
+                web_search=web_search,
+                code_interpreter=code_interpreter,
+            )
+        ) as updates:
+            async for answer, final in updates:
+                if final:
+                    return answer
+        raise CopilotError("connection_closed")
+
+    async def iter_answer(
+        self,
+        model: Model,
+        text: str,
+        thread: str | None = None,
+        first: bool = True,
+        *,
+        web_search: bool = False,
+        code_interpreter: bool = False,
+    ) -> AsyncIterator[tuple[str, bool]]:
+        """Yield answer snapshots and then the definitive answer."""
         token = await self.get_access_token()
         oid, tid = account_claims(token)
         thread = thread or str(uuid4())
+        variants = list(BASE_VARIANTS)
+        if web_search:
+            variants.append("feature.EnableWebSearch")
+        if code_interpreter:
+            variants.append("feature.EnableCodeInterpreter")
         params = {
             "access_token": token,
             "ConversationId": thread,
@@ -187,7 +233,7 @@ class CopilotClient:
             "scenario": "OfficeWebPaidCopilot"
             if model.paid
             else "OfficeWebIncludedCopilot",
-            "variants": VARIANTS,
+            "variants": ",".join(variants),
         }
         if model.paid:
             params["licenseType"] = "Premium"
@@ -220,17 +266,31 @@ class CopilotClient:
                             if frame.get("error"):
                                 raise CopilotError("handshake_failed")
                             await socket.send_str(
-                                _invocation(model, text, thread, first)
+                                _invocation(
+                                    model,
+                                    text,
+                                    thread,
+                                    first,
+                                    web_search=web_search,
+                                    code_interpreter=code_interpreter,
+                                )
                             )
                             ready = True
                         kind = frame.get("type")
                         if kind == 1 and frame.get("target") == "update":
+                            previous = answer.snapshot
                             for item in frame.get("arguments", []):
                                 answer.update(item)
+                            if (
+                                answer.snapshot != previous
+                                and answer.origin != "BotConnection"
+                            ):
+                                yield answer.snapshot.strip(), False
                         elif kind == 2:
                             answer.update(frame.get("item") or {}, final=True)
                         elif kind in (3, 7):
-                            return answer.finish(frame.get("error"))
+                            yield answer.finish(frame.get("error")), True
+                            return
                         elif kind == 6:
                             await socket.send_str(_frame({"type": 6}))
         except WSServerHandshakeError as err:

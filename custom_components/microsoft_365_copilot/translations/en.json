@@ -53,10 +53,18 @@
             "name": "Name",
             "model": "Model",
             "device_control": "Allow Copilot to use Assist device control tools",
-            "admin_tools": "Allow Copilot to use Home Assistant administrator tools"
+            "admin_tools": "Allow Copilot to use Home Assistant administrator tools",
+            "web_search": "Allow Copilot to search the web",
+            "code_interpreter": "Allow Copilot to use code interpreter",
+            "instructions": "Instructions for this agent",
+            "streaming": "Stream plain-chat replies (experimental)"
           },
           "data_description": {
-            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites."
+            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites.",
+            "web_search": "Lets Copilot use Bing to look up current information. Works with or without Home Assistant tools. Off by default.",
+            "code_interpreter": "Lets Copilot run code on Microsoft’s servers for calculations and data analysis. It doesn’t run code on Home Assistant. Off by default.",
+            "instructions": "Optional guidance about how to respond. Sent to Microsoft Copilot. Does not grant or restrict tool permissions.",
+            "streaming": "Show or speak partial replies as they arrive. Applies only when both Home Assistant tool options are off."
           }
         },
         "reconfigure": {
@@ -65,12 +73,25 @@
             "name": "Name",
             "model": "Model",
             "device_control": "Allow Copilot to use Assist device control tools",
-            "admin_tools": "Allow Copilot to use Home Assistant administrator tools"
+            "admin_tools": "Allow Copilot to use Home Assistant administrator tools",
+            "web_search": "Allow Copilot to search the web",
+            "code_interpreter": "Allow Copilot to use code interpreter",
+            "instructions": "Instructions for this agent",
+            "streaming": "Stream plain-chat replies (experimental)",
+            "check_tool": "Check the selected model's tool support now (uses one Copilot turn)"
           },
           "data_description": {
-            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites."
+            "admin_tools": "Allows access to all entities and Home Assistant configuration. Tool results are sent to Microsoft. Requires a signed-in Home Assistant administrator and does not work on voice satellites.",
+            "web_search": "Lets Copilot use Bing to look up current information. Works with or without Home Assistant tools. Off by default.",
+            "code_interpreter": "Lets Copilot run code on Microsoft’s servers for calculations and data analysis. It doesn’t run code on Home Assistant. Off by default.",
+            "instructions": "Optional guidance about how to respond. Sent to Microsoft Copilot. Does not grant or restrict tool permissions.",
+            "streaming": "Show or speak partial replies as they arrive. Applies only when both Home Assistant tool options are off.",
+            "check_tool": "Asks Copilot for a read-only tool call using a fictional device. It does not access your devices or save changes to this form."
           }
         }
+      },
+      "progress": {
+        "checking_tool": "Checking whether Copilot can request a read-only Home Assistant tool."
       },
       "error": {
         "name_required": "Enter a name for this agent.",
@@ -78,7 +99,15 @@
       },
       "abort": {
         "entry_not_loaded": "The integration is not running.",
-        "model_catalog_unavailable": "No models are available in the catalog."
+        "model_catalog_unavailable": "No models are available in the catalog.",
+        "tool_check_passed": "The selected model returned a valid read-only tool request. Agent settings were not changed.",
+        "tool_check_invalid": "The selected model did not return the expected read-only tool request. Agent settings were not changed.",
+        "tool_check_busy": "Another model check is already running for this account.",
+        "tool_check_sign_in_required": "Reconnect your Microsoft account before checking tool support.",
+        "tool_check_daily_quota": "Microsoft reported that your daily chat limit was reached.",
+        "tool_check_throttled": "Microsoft is limiting requests. Try again later.",
+        "tool_check_unavailable": "The selected model is no longer available for this check.",
+        "tool_check_failed": "Copilot could not complete the tool check."
       }
     }
   }

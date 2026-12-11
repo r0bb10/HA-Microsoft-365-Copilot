@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
@@ -25,26 +26,42 @@ from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
 )
 
-from .auth import DEVICE_SCOPES, CopilotError, OAuthSession, account_claims
+from . import ModelCatalog
+from .auth import (
+    DEVICE_SCOPES,
+    CopilotError,
+    MicrosoftAuthError,
+    OAuthSession,
+    account_claims,
+)
+from .client import CopilotDailyQuota, CopilotThrottled, ModelDenied
 from .const import (
     AGENT_SUBENTRY,
     CONF_ADMIN_TOOLS,
     CONF_AUTH_REVISION,
+    CONF_CODE_INTERPRETER,
     CONF_DEVICE_AUTH,
     CONF_DEVICE_CONTROL,
+    CONF_INSTRUCTIONS,
     CONF_MODEL,
     CONF_MODEL_CACHE_ID,
     CONF_OAUTH,
     CONF_PROBE_OTHER,
+    CONF_STREAMING,
+    CONF_WEB_SEARCH,
     DOMAIN,
 )
+from .conversation import async_check_tool_request
 from .models import async_models
 
 LOGGER = logging.getLogger(__name__)
 CONF_RECONNECT = "reconnect"
 CONF_CHECK_MODELS = "check_models"
+CONF_CHECK_TOOL = "check_tool"
 DEFAULT_NAME = "Microsoft 365 Copilot"
 
 
@@ -287,6 +304,10 @@ class MicrosoftCopilotConfigFlow(AbstractOAuth2DeviceFlowHandler, domain=DOMAIN)
 class CopilotAgentFlow(ConfigSubentryFlow):
     """Create or edit a conversation agent for the connected account."""
 
+    def __init__(self) -> None:
+        """Track an explicitly requested tool check for this flow."""
+        self.tool_check: asyncio.Task[str] | None = None
+
     async def async_step_user(
         self,
         user_input: dict[str, Any] | None = None,
@@ -298,7 +319,76 @@ class CopilotAgentFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Edit an existing Assist agent."""
+        if user_input and user_input.get(CONF_CHECK_TOOL):
+            entry = self._get_entry()
+            if entry.state is not ConfigEntryState.LOADED:
+                return self.async_abort(reason="entry_not_loaded")
+            model_id = user_input[CONF_MODEL]
+            if model_id not in entry.runtime_data.selectable:
+                return self.async_abort(reason="tool_check_unavailable")
+            if self.tool_check is None:
+                self.tool_check = self.hass.async_create_background_task(
+                    self._check_tool(entry.runtime_data, model_id),
+                    "Check Microsoft 365 Copilot tool support",
+                )
+            return await self.async_step_check_tool()
         return self._agent_form("reconfigure", user_input)
+
+    async def async_step_check_tool(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show progress without submitting or repeating a model turn."""
+        assert self.tool_check is not None
+        if not self.tool_check.done():
+            return self.async_show_progress(
+                step_id="check_tool",
+                progress_action="checking_tool",
+                progress_task=self.tool_check,
+            )
+        return self.async_show_progress_done(next_step_id="tool_check_result")
+
+    async def async_step_tool_check_result(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Display the result and close without saving agent changes."""
+        assert self.tool_check is not None
+        return self.async_abort(reason=self.tool_check.result())
+
+    async def _check_tool(self, catalog: ModelCatalog, model_id: str) -> str:
+        if catalog.lock.locked():
+            return "tool_check_busy"
+        if catalog.auth_required:
+            return "tool_check_sign_in_required"
+        async with catalog.lock:
+            if (
+                catalog.entry.state is not ConfigEntryState.LOADED
+                or catalog.entry.runtime_data is not catalog
+                or (model := catalog.selectable.get(model_id)) is None
+            ):
+                return "tool_check_unavailable"
+            try:
+                async with asyncio.timeout(90):
+                    passed = await async_check_tool_request(catalog.client, model)
+            except MicrosoftAuthError:
+                catalog.require_sign_in()
+                result = "tool_check_sign_in_required"
+            except CopilotDailyQuota:
+                result = "tool_check_daily_quota"
+            except CopilotThrottled:
+                result = "tool_check_throttled"
+            except ModelDenied:
+                result = "tool_check_unavailable"
+            except (CopilotError, TimeoutError):
+                result = "tool_check_failed"
+            else:
+                result = "tool_check_passed" if passed else "tool_check_invalid"
+            catalog.last_tool_check = {
+                "model": model_id,
+                "result": result,
+                "at": datetime.now(UTC).isoformat(),
+            }
+            await catalog.save()
+            return result
 
     def _agent_form(
         self, step_id: str, user_input: dict[str, Any] | None
@@ -324,8 +414,12 @@ class CopilotAgentFlow(ConfigSubentryFlow):
                 errors = {CONF_MODEL: "model_unavailable"}
             else:
                 data = {
-                    key: value for key, value in user_input.items() if key != CONF_NAME
+                    key: value
+                    for key, value in user_input.items()
+                    if key not in (CONF_NAME, CONF_CHECK_TOOL)
                 }
+                if CONF_INSTRUCTIONS in data:
+                    data[CONF_INSTRUCTIONS] = data[CONF_INSTRUCTIONS].strip()
                 if subentry:
                     return self.async_update_and_abort(
                         entry, subentry, title=name, data=data
@@ -360,6 +454,24 @@ class CopilotAgentFlow(ConfigSubentryFlow):
                     pr.Required(
                         CONF_ADMIN_TOOLS, default=settings.get(CONF_ADMIN_TOOLS, False)
                     ): bool,
+                    pr.Optional(
+                        CONF_WEB_SEARCH, default=settings.get(CONF_WEB_SEARCH, False)
+                    ): bool,
+                    pr.Optional(
+                        CONF_CODE_INTERPRETER,
+                        default=settings.get(CONF_CODE_INTERPRETER, False),
+                    ): bool,
+                    pr.Optional(
+                        CONF_INSTRUCTIONS, default=settings.get(CONF_INSTRUCTIONS, "")
+                    ): TextSelector(TextSelectorConfig(multiline=True)),
+                    pr.Optional(
+                        CONF_STREAMING, default=settings.get(CONF_STREAMING, False)
+                    ): bool,
+                    **(
+                        {pr.Optional(CONF_CHECK_TOOL, default=False): bool}
+                        if subentry
+                        else {}
+                    ),
                 }
             ),
             errors=errors,

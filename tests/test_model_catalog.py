@@ -6,8 +6,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType, SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+from aiohttp import WSMsgType
 from homeassistant.components.conversation import ChatLog, ConversationInput
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
@@ -18,12 +19,16 @@ from homeassistant.config_entries import (
 from homeassistant.core import Context
 from microsoft_365_copilot import ModelCatalog
 from microsoft_365_copilot.client import (
+    CopilotClient,
     CopilotDailyQuota,
     CopilotThrottled,
     ModelDenied,
     _Answer,
 )
-from microsoft_365_copilot.config_flow import MicrosoftCopilotConfigFlow
+from microsoft_365_copilot.config_flow import (
+    CopilotAgentFlow,
+    MicrosoftCopilotConfigFlow,
+)
 from microsoft_365_copilot.conversation import CopilotConversation
 from microsoft_365_copilot.models import Model, _read_catalog
 
@@ -248,6 +253,83 @@ class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
             {"messages": [{"author": "bot", "text": "Final answer."}]}, final=True
         )
         self.assertEqual(answer.finish(None), "Final answer.")
+
+    async def test_provider_tools_are_independent_and_off_by_default(self):
+        model = self.routes["m365/quick"]
+        cases = [
+            ({}, False, False),
+            ({"web_search": True}, True, False),
+            ({"code_interpreter": True}, False, True),
+            ({"web_search": True, "code_interpreter": True}, True, True),
+        ]
+        for options, search, interpreter in cases:
+            with self.subTest(options=options):
+                socket = MagicMock(send_str=AsyncMock())
+                socket.__aiter__.return_value = [
+                    SimpleNamespace(
+                        type=WSMsgType.TEXT,
+                        data='{}\x1e{"type":2,"item":{"result":{"message":"Hi."}}}\x1e{"type":3}\x1e',
+                    )
+                ]
+                session = Mock(ws_connect=Mock(return_value=MagicMock()))
+                session.ws_connect.return_value.__aenter__.return_value = socket
+                client = CopilotClient(session, AsyncMock(return_value="unused"))
+                with patch(
+                    "microsoft_365_copilot.client.account_claims",
+                    return_value=("account", "tenant"),
+                ):
+                    self.assertEqual(
+                        await client.complete(model, "Hi", **options), "Hi."
+                    )
+                params = session.ws_connect.call_args.kwargs["params"]
+                variants = params["variants"].split(",")
+                self.assertEqual("feature.EnableWebSearch" in variants, search)
+                self.assertEqual(
+                    "feature.EnableCodeInterpreter" in variants, interpreter
+                )
+                chat = socket.send_str.await_args_list[1].args[0].split("\x1e")[0]
+                argument = json.loads(chat)["arguments"][0]
+                self.assertEqual("plugins" in argument, search)
+                allowed = argument["allowedMessageTypes"]
+                self.assertEqual("InternalSearchQuery" in allowed, search)
+                self.assertEqual("GeneratedCode" in allowed, interpreter)
+
+    async def test_opt_in_tool_check_only_touches_the_selected_model(self):
+        catalog = self.catalog
+        catalog.routes = self.routes
+        flow = CopilotAgentFlow()
+        flow.hass = Mock()
+        flow.hass.async_create_background_task.side_effect = lambda coro, name: (
+            asyncio.create_task(coro)
+        )
+        flow._get_entry = Mock(return_value=self.entry)
+        flow._get_reconfigure_subentry = Mock(
+            return_value=SimpleNamespace(title="Agent", data={"model": "m365/quick"})
+        )
+        form = await flow.async_step_reconfigure()
+        self.assertEqual(form["step_id"], "reconfigure")
+        catalog.client.complete.assert_not_awaited()
+        catalog.client.complete.return_value = (
+            '```ha_tool\n{"name":"intent__HassGetState",'
+            '"arguments":{"name":"Demo Thermometer"}}\n```'
+        )
+        progress = await flow.async_step_reconfigure(
+            {"model": "m365/quick", "check_tool": True}
+        )
+        self.assertEqual(progress["step_id"], "check_tool")
+        await flow.tool_check
+        self.assertEqual(
+            (await flow.async_step_check_tool())["step_id"], "tool_check_result"
+        )
+        outcome = await flow.async_step_tool_check_result()
+        self.assertEqual(outcome["reason"], "tool_check_passed")
+        catalog.client.complete.assert_awaited_once()
+        self.assertIs(
+            catalog.client.complete.await_args.args[0], self.routes["m365/quick"]
+        )
+        self.assertFalse(catalog.client.complete.await_args.kwargs)
+        catalog.client.probe.assert_not_awaited()
+        self.assertEqual(catalog.verified, set())
 
 
 if __name__ == "__main__":
