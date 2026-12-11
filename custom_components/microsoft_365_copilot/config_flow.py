@@ -54,6 +54,7 @@ from .const import (
     CONF_STREAMING,
     CONF_WEB_SEARCH,
     DOMAIN,
+    TASK_SUBENTRY,
 )
 from .conversation import async_check_tool_request
 from .models import async_models
@@ -63,6 +64,23 @@ CONF_RECONNECT = "reconnect"
 CONF_CHECK_MODELS = "check_models"
 CONF_CHECK_TOOL = "check_tool"
 DEFAULT_NAME = "Microsoft 365 Copilot"
+DEFAULT_TASK_NAME = "Microsoft 365 Copilot AI Task"
+
+
+def _model_selector(catalog: ModelCatalog) -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(
+                    value=key,
+                    label=model.label
+                    if key in catalog.verified
+                    else f"{model.label} (not verified)",
+                )
+                for key, model in catalog.selectable.items()
+            ]
+        )
+    )
 
 
 class MicrosoftCopilotConfigFlow(AbstractOAuth2DeviceFlowHandler, domain=DOMAIN):
@@ -87,8 +105,8 @@ class MicrosoftCopilotConfigFlow(AbstractOAuth2DeviceFlowHandler, domain=DOMAIN)
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Allow independent Assist agents under the connected account."""
-        return {AGENT_SUBENTRY: CopilotAgentFlow}
+        """Allow independent Assist and AI Task entities on the account."""
+        return {AGENT_SUBENTRY: CopilotAgentFlow, TASK_SUBENTRY: CopilotTaskFlow}
 
     @property
     def logger(self) -> logging.Logger:
@@ -427,15 +445,6 @@ class CopilotAgentFlow(ConfigSubentryFlow):
                 return self.async_create_entry(title=name, data=data)
 
         current = settings.get(CONF_MODEL)
-        options = [
-            SelectOptionDict(
-                value=key,
-                label=model.label
-                if key in catalog.verified
-                else f"{model.label} (not verified)",
-            )
-            for key, model in models.items()
-        ]
         return self.async_show_form(
             step_id=step_id,
             data_schema=pr.Schema(
@@ -446,7 +455,7 @@ class CopilotAgentFlow(ConfigSubentryFlow):
                     pr.Required(
                         CONF_MODEL,
                         default=current if current in models else next(iter(models)),
-                    ): SelectSelector(SelectSelectorConfig(options=options)),
+                    ): _model_selector(catalog),
                     pr.Required(
                         CONF_DEVICE_CONTROL,
                         default=settings.get(CONF_DEVICE_CONTROL, False),
@@ -472,6 +481,69 @@ class CopilotAgentFlow(ConfigSubentryFlow):
                         if subentry
                         else {}
                     ),
+                }
+            ),
+            errors=errors,
+        )
+
+
+class CopilotTaskFlow(ConfigSubentryFlow):
+    """Create or edit an AI Task entity under the connected account."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add an AI Task entity."""
+        return self._task_form("user", user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Edit an AI Task entity."""
+        return self._task_form("reconfigure", user_input)
+
+    def _task_form(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> SubentryFlowResult:
+        entry = self._get_entry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="entry_not_loaded")
+        catalog = entry.runtime_data
+        models = catalog.selectable
+        if not models:
+            return self.async_abort(reason="model_catalog_unavailable")
+        subentry = (
+            self._get_reconfigure_subentry() if step_id == "reconfigure" else None
+        )
+        errors = None
+        if user_input is not None:
+            name = user_input[CONF_NAME].strip()
+            model = user_input[CONF_MODEL]
+            if not name:
+                errors = {CONF_NAME: "name_required"}
+            elif model not in models:
+                errors = {CONF_MODEL: "model_unavailable"}
+            else:
+                data = {CONF_MODEL: model}
+                if subentry is not None:
+                    return self.async_update_and_abort(
+                        entry, subentry, title=name, data=data
+                    )
+                return self.async_create_entry(title=name, data=data)
+
+        model = subentry.data[CONF_MODEL] if subentry is not None else None
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=pr.Schema(
+                {
+                    pr.Required(
+                        CONF_NAME,
+                        default=subentry.title if subentry else DEFAULT_TASK_NAME,
+                    ): str,
+                    pr.Required(
+                        CONF_MODEL,
+                        default=model if model in models else next(iter(models)),
+                    ): _model_selector(catalog),
                 }
             ),
             errors=errors,

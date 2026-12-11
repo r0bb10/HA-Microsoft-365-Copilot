@@ -385,9 +385,11 @@ class CopilotConversation(conversation.ConversationEntity):
                 return "Copilot reached the Home Assistant tool limit for this request."
 
             tool_call, final = request
+            current_subentry = self.entry.subentries.get(self.subentry.subentry_id)
             if (
                 self.entry.runtime_data is not catalog
-                or self.entry.subentries.get(self.subentry.subentry_id) != self.subentry
+                or current_subentry is not self.subentry
+                or current_subentry.data != self.config
             ):
                 return "This Copilot agent changed while the request was running."
             try:

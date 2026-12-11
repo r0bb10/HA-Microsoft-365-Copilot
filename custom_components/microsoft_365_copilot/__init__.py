@@ -30,7 +30,7 @@ from .const import (
 )
 from .models import Model, async_models
 
-PLATFORMS = [Platform.CONVERSATION]
+PLATFORMS = [Platform.CONVERSATION, Platform.AI_TASK]
 
 type CopilotConfigEntry = ConfigEntry[ModelCatalog]
 
@@ -203,7 +203,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: CopilotConfigEntry) -> b
     oauth = OAuthSession(
         session, entry.data[CONF_OAUTH], save_refresh_token, scope=scope
     )
-    client = CopilotClient(session, oauth.token)
+    client = CopilotClient(
+        session, oauth.token, get_artifact_token=oauth.artifact_token
+    )
     catalog = entry.runtime_data = ModelCatalog(hass, entry, client)
     try:
         await catalog.load()
@@ -212,17 +214,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: CopilotConfigEntry) -> b
             "The Copilot model catalog could not be loaded"
         ) from None
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    subentries = entry.subentries
 
-    async def reload_agents(hass: HomeAssistant, entry: CopilotConfigEntry) -> None:
+    def subentry_settings() -> dict:
+        # HA updates ConfigSubentry objects in place on reconfigure.
+        return {
+            key: (value.title, value.data) for key, value in entry.subentries.items()
+        }
+
+    subentries = subentry_settings()
+
+    async def reload_subentries(hass: HomeAssistant, entry: CopilotConfigEntry) -> None:
         nonlocal subentries
-        if entry.subentries != subentries:
-            subentries = entry.subentries
+        current = subentry_settings()
+        if current != subentries:
+            subentries = current
             await hass.config_entries.async_reload(entry.entry_id)
 
-    # OAuth token rotation also updates the parent entry. Only agent changes
+    # OAuth token rotation also updates the parent entry. Only subentry changes
     # should recreate the entities.
-    entry.async_on_unload(entry.add_update_listener(reload_agents))
+    entry.async_on_unload(entry.add_update_listener(reload_subentries))
     return True
 
 

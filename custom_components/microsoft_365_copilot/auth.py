@@ -18,6 +18,7 @@ SCOPES = (
 DEVICE_SCOPES = (
     "https://substrate.office.com/sydney/.default openid profile offline_access"
 )
+ARTIFACT_SCOPE = "https://designerappservice.officeapps.live.com/.default"
 
 
 class CopilotError(Exception):
@@ -72,12 +73,17 @@ class OAuthSession:
         self.scope = scope
         self.access_token = ""
         self.expires = 0.0
+        self._artifact_token = ""
+        self._artifact_expires = 0.0
         self.lock = asyncio.Lock()
 
     def accept(self, data: dict) -> None:
         """Save the access token in memory and persist a rotated refresh token."""
         self.access_token = data["access_token"]
         self.expires = time.monotonic() + int(data.get("expires_in", 300))
+        self._accept_rotation(data)
+
+    def _accept_rotation(self, data: dict) -> None:
         if (rotated := data.get("refresh_token")) and rotated != self.refresh_token:
             self.refresh_token = rotated
             if self.save_refresh_token:
@@ -91,6 +97,23 @@ class OAuthSession:
                     await _refresh(self.session, self.refresh_token, self.scope)
                 )
             return self.access_token
+
+    async def artifact_token(self) -> str:
+        """Exchange the saved refresh token for the separate Designer audience."""
+        async with self.lock:
+            if self._artifact_expires <= time.monotonic() + 60:
+                try:
+                    data = await _refresh(
+                        self.session, self.refresh_token, ARTIFACT_SCOPE
+                    )
+                except CopilotError:
+                    raise CopilotError("image_access_denied") from None
+                self._accept_rotation(data)
+                self._artifact_token = data["access_token"]
+                self._artifact_expires = time.monotonic() + int(
+                    data.get("expires_in", 300)
+                )
+            return self._artifact_token
 
 
 def account_claims(token: str) -> tuple[str, str]:

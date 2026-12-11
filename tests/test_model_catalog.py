@@ -219,7 +219,7 @@ class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
         answer = _Answer()
         answer.update({"result": {"errorCode": "PremiumModelUnavailableForLicense"}})
         with self.assertRaises(ModelDenied):
-            answer.finish(None)
+            answer.check_result(None)
 
     async def test_daily_quota_pauses_probes_without_unverifying_models(self):
         catalog = self.catalog
@@ -242,7 +242,7 @@ class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         with self.assertRaises(CopilotDailyQuota):
-            answer.finish(None)
+            answer.check_result(None)
 
     def test_final_snapshot_wins_over_longer_partial_reply(self):
         answer = _Answer()
@@ -253,7 +253,7 @@ class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
         answer.update(
             {"messages": [{"author": "bot", "text": "Final answer."}]}, final=True
         )
-        self.assertEqual(answer.finish(None), "Final answer.")
+        self.assertEqual(answer.text, "Final answer.")
 
     async def test_provider_tools_are_independent_and_off_by_default(self):
         model = self.routes["m365/quick"]

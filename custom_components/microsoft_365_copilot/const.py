@@ -2,6 +2,7 @@
 
 DOMAIN = "microsoft_365_copilot"
 AGENT_SUBENTRY = "conversation"
+TASK_SUBENTRY = "ai_task"
 CONF_MODEL = "model"
 CONF_OAUTH = "oauth"
 CONF_DEVICE_AUTH = "device_auth"

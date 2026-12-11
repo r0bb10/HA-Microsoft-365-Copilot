@@ -14,6 +14,7 @@ from .const import (
     CONF_PROBE_OTHER,
     CONF_STREAMING,
     CONF_WEB_SEARCH,
+    TASK_SUBENTRY,
 )
 
 
@@ -41,6 +42,11 @@ async def async_get_config_entry_diagnostics(
             }
             for agent in entry.subentries.values()
             if agent.subentry_type == AGENT_SUBENTRY
+        ],
+        "ai_tasks": [
+            {"model": task.data.get(CONF_MODEL)}
+            for task in entry.subentries.values()
+            if task.subentry_type == TASK_SUBENTRY
         ],
         "verified_chat_models": sorted(catalog.verified) if catalog else [],
         "last_model_check": catalog.last_model_check if catalog else None,

@@ -45,6 +45,47 @@
     }
   },
   "config_subentries": {
+    "ai_task": {
+      "entry_type": "AI Task",
+      "initiate_flow": {
+        "user": "Add AI Task",
+        "reconfigure": "Reconfigure AI Task"
+      },
+      "step": {
+        "user": {
+          "title": "Add Microsoft 365 Copilot AI Task",
+          "description": "Use the connected Microsoft account for data generation, image generation, and decisions. After adding it, select this entity under AI suggestions for the features you want to use.",
+          "data": {
+            "name": "Name",
+            "model": "Text and decisions model"
+          },
+          "data_description": {
+            "name": "The name used to identify this AI Task in Home Assistant.",
+            "model": "Used for data generation and decisions. Image generation uses Microsoft Designer. Tasks can use Microsoft Copilot quota; adding this entity does not use quota."
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure Microsoft 365 Copilot AI Task",
+          "description": "These settings apply only to this AI Task. Your Assist agents keep their own settings.",
+          "data": {
+            "name": "Name",
+            "model": "Text and decisions model"
+          },
+          "data_description": {
+            "name": "The name used to identify this AI Task in Home Assistant.",
+            "model": "Used for data generation and decisions. Image generation uses Microsoft Designer. Changing the model here does not run a test or use quota."
+          }
+        }
+      },
+      "error": {
+        "name_required": "Enter a name for this AI Task.",
+        "model_unavailable": "This model is no longer available."
+      },
+      "abort": {
+        "entry_not_loaded": "The integration is not running.",
+        "model_catalog_unavailable": "No models are available in the catalog."
+      }
+    },
     "conversation": {
       "entry_type": "conversation agent",
       "initiate_flow": {
