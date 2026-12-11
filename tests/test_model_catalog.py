@@ -30,6 +30,7 @@ from microsoft_365_copilot.config_flow import (
     MicrosoftCopilotConfigFlow,
 )
 from microsoft_365_copilot.conversation import CopilotConversation
+from microsoft_365_copilot.diagnostics import async_get_config_entry_diagnostics
 from microsoft_365_copilot.models import Model, _read_catalog
 
 
@@ -330,6 +331,21 @@ class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(catalog.client.complete.await_args.kwargs)
         catalog.client.probe.assert_not_awaited()
         self.assertEqual(catalog.verified, set())
+
+    async def test_diagnostics_uses_an_allowlist(self):
+        self.entry.data["oauth"] = "secret refresh token"
+        self.entry.subentries["my private id"] = SimpleNamespace(
+            subentry_type="conversation",
+            title="private title",
+            data={"model": "m365/quick", "instructions": "private instructions"},
+        )
+        self.catalog.record_error("daily_quota")
+        diagnostics = await async_get_config_entry_diagnostics(Mock(), self.entry)
+        self.assertEqual(diagnostics["agents"][0]["model"], "m365/quick")
+        self.assertTrue(diagnostics["agents"][0]["uses_custom_instructions"])
+        self.assertEqual(diagnostics["recent_errors"][0]["category"], "daily_quota")
+        self.assertNotIn("secret", json.dumps(diagnostics))
+        self.assertNotIn("private", json.dumps(diagnostics))
 
 
 if __name__ == "__main__":
